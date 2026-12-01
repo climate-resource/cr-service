@@ -18,4 +18,4 @@ for every setting and API.
 
 | Page                                                    | Description                                                                                                                                         |
 | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [WorkOS service contract](workos-service-onboarding.md) | How a client-facing Python service verifies WorkOS tokens through cr-service, the settings it reads, the local-only auth guards, and shadow rollout. |
+| [WorkOS service contract](workos-service-onboarding.md) | How a client-facing Python service verifies WorkOS tokens through cr-service, the settings it reads, the local-only auth guards, calling a service from a terminal or an agent, and shadow rollout. |
