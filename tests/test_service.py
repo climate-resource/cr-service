@@ -29,7 +29,36 @@ def test_readiness_checks():
     setup(app, service=SERVICE, settings=make_settings(), readiness_checks=[database, cache])
     response = TestClient(app).get("/readyz")
     assert response.status_code == 503
-    assert response.json() == {"detail": {"database": "check returned a falsy result", "cache": "cache down"}}
+    assert response.json() == {
+        "detail": {"database": "check returned a falsy result", "cache": "check raised RuntimeError"}
+    }
+
+
+def test_probes_accept_head():
+    client = TestClient(build_app(make_settings()))
+    assert client.head("/livez").status_code == 200
+    assert client.head("/readyz").status_code == 200
+
+
+def test_readiness_head_fails_when_a_check_fails():
+    def database() -> bool:
+        return False
+
+    app = fastapi.FastAPI()
+    setup(app, service=SERVICE, settings=make_settings(), readiness_checks=[database])
+    assert TestClient(app).head("/readyz").status_code == 503
+
+
+def test_readiness_failure_hides_exception_message(caplog):
+    def database() -> bool:
+        raise RuntimeError("postgres://user:secret@db.internal/app")
+
+    app = fastapi.FastAPI()
+    setup(app, service=SERVICE, settings=make_settings(), readiness_checks=[database])
+    response = TestClient(app).get("/readyz")
+    assert response.status_code == 503
+    assert "secret" not in response.text
+    assert "db.internal" not in response.text
 
 
 async def test_probes_answer_while_request_threads_are_busy():
