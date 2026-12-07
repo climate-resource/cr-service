@@ -48,6 +48,35 @@ def test_reuses_upstream_request_id(app):
     assert response.headers["x-request-id"] == "upstream"
 
 
+@pytest.mark.parametrize(
+    "header",
+    ["<script>", "has space", "caf\u00e9", "a" * 129, "id\\x", "a,b"],
+)
+def test_replaces_malformed_upstream_request_id(app, header):
+    response = TestClient(app).get("/hello", headers={"x-request-id": header.encode("utf-8")})
+    assert response.headers["x-request-id"] != header
+    assert len(response.headers["x-request-id"]) == 32
+
+
+@pytest.mark.parametrize(
+    "header",
+    [
+        "a" * 128,
+        "123e4567-e89b-12d3-a456-426614174000",
+        "Root=1-5759e988-bd862e3fe1be46a994272793;Parent=53995c3f42cd8ad8",
+    ],
+)
+def test_keeps_well_formed_upstream_request_id(app, header):
+    response = TestClient(app).get("/hello", headers={"x-request-id": header})
+    assert response.headers["x-request-id"] == header
+
+
+def test_reuses_amzn_trace_id(app):
+    header = "Root=1-5759e988-bd862e3fe1be46a994272793;Parent=53995c3f42cd8ad8;Sampled=1"
+    response = TestClient(app).get("/hello", headers={"x-amzn-trace-id": header})
+    assert response.headers["x-request-id"] == header
+
+
 def test_wide_event(app, access_records, caplog):
     TestClient(app).get(
         "/hello?x=1&access_token=secret&Code=abc",
