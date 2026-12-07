@@ -2,6 +2,7 @@
 
 import http
 import logging
+import string
 import time
 import uuid
 from collections.abc import Iterable
@@ -25,10 +26,19 @@ logger = logging.getLogger("access")
 _AUTH_STATUS_HEADER = {"pass": b"pass", "skipped": b"skipped", "fail": b"fail", "shadow_fail": b"fail"}
 
 
+_REQUEST_ID_CHARS = frozenset(string.ascii_letters + string.digits + "-_.:=;/+")
+_REQUEST_ID_MAX_LENGTH = 128
+
+
 def _resolve_request_id(request: fastapi.Request) -> str:
-    """Reuse an upstream correlation id if present, otherwise mint one."""
+    """Reuse a well-formed upstream correlation id, otherwise mint one.
+
+    A well-formed id is 1 to 128 characters drawn only from letters, digits and ``-_.:=;/+``.
+    """
     upstream = request.headers.get("x-request-id") or request.headers.get("x-amzn-trace-id")
-    return upstream or uuid.uuid4().hex
+    if upstream and len(upstream) <= _REQUEST_ID_MAX_LENGTH and _REQUEST_ID_CHARS.issuperset(upstream):
+        return upstream
+    return uuid.uuid4().hex
 
 
 def _client_ip(request: fastapi.Request) -> str | None:
