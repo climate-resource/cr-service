@@ -21,6 +21,20 @@ from the examples given in that link.
 
 <!-- towncrier release notes start -->
 
+## cr-service v0.7.1 (2026-12-07)
+
+### Bug Fixes
+
+- Answers `HEAD` on `/livez` and `/readyz` instead of letting a root static mount return 200.
+  `/readyz` now names only the exception class of a failing check in its 503 body, so messages no longer leak.
+  Accepts an upstream `X-Request-Id` or `X-Amzn-Trace-Id` only when it is 1 to 128 characters of letters, digits and `-_.:=;/+`.
+  Anything else is replaced with a fresh id. ([#45](https://github.com/climate-resource/cr-service/pull/45))
+
+### Improved Documentation
+
+- Publishes the WorkOS service contract under `docs/playbook/` so the playbook renders it beside the code. ([#40](https://github.com/climate-resource/cr-service/pull/40))
+
+
 ## cr-service v0.7.0 (2026-10-26)
 
 ### Bug Fixes
