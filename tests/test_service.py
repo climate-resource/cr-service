@@ -1,9 +1,11 @@
 import asyncio
+import inspect
 import threading
 
 import anyio.to_thread
 import fastapi
 import httpx
+import sentry_sdk.consts
 from fastapi.testclient import TestClient
 
 from cr_service import ServiceSettings, setup, tracing
@@ -118,8 +120,14 @@ def test_sentry(monkeypatch):
     settings = ServiceSettings(_env_file=None, sentry_dsn="https://key@sentry.example.com/1")
     assert init_sentry(settings, SERVICE, before_send=None)
     assert calls[-1]["release"] == "test-service@1.2.3"
-    assert calls[-1]["send_default_pii"] is False
+    assert calls[-1]["data_collection"] == {"user_info": False, "cookies": {"mode": "off"}, "http_bodies": []}
     assert calls[-1]["before_send"] is None
+    # The stub accepts anything, so check the real client takes every option.
+    inspect.signature(sentry_sdk.consts.ClientConstructor).bind(**calls[-1])
+
+    init_sentry(settings, SERVICE, data_collection={"http_bodies": ["incoming_request"]})
+    assert calls[-1]["data_collection"]["http_bodies"] == ["incoming_request"]
+    assert calls[-1]["data_collection"]["user_info"] is False
 
     monkeypatch.setenv("SENTRY_RELEASE", "abc123")
     init_sentry(settings, SERVICE)

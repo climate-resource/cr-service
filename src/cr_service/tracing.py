@@ -68,7 +68,9 @@ def instrument_sqlalchemy(engine: Any) -> None:
         return
 
     # The instrumentor caps SQLAlchemy below 2.1, but 2.1 traces correctly.
-    SQLAlchemyInstrumentor().instrument(engine=engine, enable_commenter=True, skip_dep_check=True)
+    SQLAlchemyInstrumentor().instrument(  # type: ignore[no-untyped-call]
+        engine=engine, enable_commenter=True, skip_dep_check=True
+    )
 
 
 def current_trace_context() -> dict[str, str]:

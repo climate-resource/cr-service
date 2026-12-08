@@ -523,7 +523,7 @@ requires-dist = [
     { name = "pydantic-settings", specifier = ">=2.9.1" },
     { name = "pyjwt", extras = ["crypto"], specifier = ">=2.10.1" },
     { name = "pyroscope-io", marker = "extra == 'profiling'", specifier = ">=0.8.7" },
-    { name = "sentry-sdk", extras = ["fastapi"], specifier = ">=2.70.0" },
+    { name = "sentry-sdk", extras = ["fastapi"], specifier = ">=3.0.0" },
 ]
 provides-extras = ["profiling", "tracing"]
 
