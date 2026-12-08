@@ -127,7 +127,8 @@ async def base_authenticator(request: fastapi.Request) -> Authenticator:
     return _installed(request).authenticator
 
 
-def _default_authenticator(request: fastapi.Request) -> Authenticator:
+async def _request_authenticator(request: fastapi.Request) -> Authenticator:
+    # install_auth overrides this with AuthConfig.authenticator_dependency.
     installed = _installed(request)
     if installed.config.authenticator_dependency is not None:
         raise RuntimeError(
@@ -135,11 +136,6 @@ def _default_authenticator(request: fastapi.Request) -> Authenticator:
             "check app.dependency_overrides or pass try_authenticate an authenticator"
         )
     return installed.authenticator
-
-
-async def _request_authenticator(request: fastapi.Request) -> Authenticator:
-    # install_auth overrides this with AuthConfig.authenticator_dependency.
-    return _default_authenticator(request)
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -268,7 +264,7 @@ async def try_authenticate(
     With an ``authenticator_dependency`` configured, pass the request's ``authenticator``.
     """
     if authenticator is None:
-        authenticator = _default_authenticator(request)
+        authenticator = await _request_authenticator(request)
     credentials = await bearer_scheme(request)
     attempt = await authenticate_request(request, authenticator, _token(credentials), allow_missing=True)
     return attempt.principal

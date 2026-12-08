@@ -13,9 +13,11 @@ class AuthOutcome(enum.StrEnum):
 
 
 # Shadow failures report as fail, so clients see the outcome enforcement would have given.
-_HEADER_VALUES = {
-    outcome.value: (AuthOutcome.FAIL if outcome is AuthOutcome.SHADOW_FAIL else outcome).encode()
-    for outcome in AuthOutcome
+_HEADER_VALUES: dict[str, bytes] = {
+    AuthOutcome.PASS: b"pass",
+    AuthOutcome.SKIPPED: b"skipped",
+    AuthOutcome.FAIL: b"fail",
+    AuthOutcome.SHADOW_FAIL: b"fail",
 }
 
 
