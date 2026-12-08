@@ -1,9 +1,9 @@
 ---
 type: Operations
 title: WorkOS service contract
-description: How a client-facing Python service verifies WorkOS tokens through cr-service, the settings it reads, the local-only auth guards, and shadow rollout.
+description: How a client-facing Python service verifies WorkOS tokens through cr-service, the settings it reads, the local-only auth guards, calling a service from a terminal or an agent, and shadow rollout.
 tags: [identity, workos, security]
-timestamp: 2026-11-23
+timestamp: 2026-12-01
 ---
 
 # WorkOS service contract
@@ -64,6 +64,28 @@ is owned by core configuration.
 Both are accepted only when `ENVIRONMENT=local`.
 The settings validator raises otherwise,
 so a misconfigured deploy fails at startup rather than running unauthenticated.
+
+## Calling a service from a terminal or an agent
+
+A person or a coding agent calls a service with a token from the `bookshelf` CLI:
+
+```bash
+uvx bookshelf auth login   # once per machine, --no-browser on a headless one
+curl -H "Authorization: Bearer $(uvx bookshelf auth token)" https://<service>/...
+```
+
+`uvx bookshelf auth whoami` shows which identity and deployment the token belongs to.
+
+- Only services that set `WORKOS_ACCEPT_BOOKSHELF_TOKENS=true` accept it.
+  Elsewhere the token names the wrong application and is refused.
+- Stored logins are scoped to a deployment.
+  Set `BOOKSHELF_URL` to the staging Bookshelf API before `login` and `token` to get a staging token,
+  which only staging services accept.
+- The token carries the caller's own organisation, permissions and feature flags,
+  so it reaches what that person can reach and nothing more.
+- It is a credential: keep it out of files, commits, logs and pull requests.
+  The [Bookshelf authentication docs](https://github.com/climate-resource/bookshelf/blob/main/docs/authentication.md)
+  cover the other ways to sign in.
 
 ## Shadow rollout
 
