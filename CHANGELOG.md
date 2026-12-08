@@ -21,6 +21,22 @@ from the examples given in that link.
 
 <!-- towncrier release notes start -->
 
+## cr-service v0.8.0 (2026-12-08)
+
+### Breaking Changes
+
+- Requires sentry-sdk 3, so `init_sentry` now turns off user details, cookies and request bodies through `data_collection`.
+  A `data_collection` passed to `init_sentry` overrides these defaults key by key. ([#42](https://github.com/climate-resource/cr-service/pull/42))
+
+### Improved Documentation
+
+- Documented how to call a service from a terminal or a coding agent with a bookshelf CLI token. ([#43](https://github.com/climate-resource/cr-service/pull/43))
+
+### Trivial/Internal Changes
+
+- [#24](https://github.com/climate-resource/cr-service/pull/24)
+
+
 ## cr-service v0.7.1 (2026-12-07)
 
 ### Bug Fixes
