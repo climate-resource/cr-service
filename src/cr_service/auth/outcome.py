@@ -21,6 +21,6 @@ _HEADER_VALUES: dict[str, bytes] = {
 }
 
 
-def auth_status_header(outcome: str | None) -> bytes | None:
+def auth_status_header(outcome: str) -> bytes | None:
     """Return the ``x-auth-status`` value for a bound ``auth_outcome``, or ``None`` for no header."""
-    return _HEADER_VALUES.get(outcome) if outcome is not None else None
+    return _HEADER_VALUES.get(outcome)

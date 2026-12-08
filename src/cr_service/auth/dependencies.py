@@ -140,21 +140,11 @@ async def _request_authenticator(request: fastapi.Request) -> Authenticator:
 
 @dataclasses.dataclass(frozen=True, slots=True)
 class AuthAttempt:
-    """What one authentication attempt decided for a request.
-
-    ``outcome`` is ``None`` when nothing was recorded, such as a missing token on an optional route.
-    """
+    """What one authentication attempt decided for a request."""
 
     principal: Principal | None = None
-    outcome: AuthOutcome | None = None
-    error: AuthError | None = None
     refusal: Callable[[], fastapi.HTTPException] | None = None
     """Builds the response to raise, set only when the failure is enforced."""
-
-    @property
-    def enforced(self) -> bool:
-        """Whether the request must be refused."""
-        return self.refusal is not None
 
     def enforce(self) -> Principal | None:
         """Raise the refusal if the failure is enforced, otherwise return the principal."""
@@ -189,7 +179,7 @@ async def authenticate_request(
         for hook in (observe_principal, *installed.config.on_success):
             hook(request, principal)
         request.state.principal = principal
-    return AuthAttempt(principal=principal, outcome=outcome)
+    return AuthAttempt(principal=principal)
 
 
 def _refuse(request: fastapi.Request, error: AuthError) -> None:
@@ -205,7 +195,7 @@ def _fail(request: fastapi.Request, installed: _InstalledAuth, error: AuthError)
     for hook in (log_auth_failure, *installed.config.on_failure):
         hook(request, error)
     refusal = functools.partial(_http_error, request, installed.config, error) if enforced else None
-    return AuthAttempt(outcome=outcome, error=error, refusal=refusal)
+    return AuthAttempt(refusal=refusal)
 
 
 def _record(request: fastapi.Request, outcome: AuthOutcome) -> None:

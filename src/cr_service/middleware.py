@@ -92,7 +92,7 @@ class WideEventMiddleware:
                 headers = list(message.get("headers", []))
                 headers.append((b"x-request-id", request_id.encode()))
                 headers.append((b"x-process-time", f"{time.perf_counter() - start:.6f}".encode()))
-                auth_status = auth_status_header(context.get_context().get("auth_outcome"))
+                auth_status = auth_status_header(context.get_context().get("auth_outcome", ""))
                 if auth_status and not any(name.lower() == b"x-auth-status" for name, _ in headers):
                     headers.append((b"x-auth-status", auth_status))
                 message["headers"] = headers
