@@ -10,7 +10,7 @@ import httpx
 
 from cr_service.auth.errors import AuthenticationError, AuthUnavailableError
 from cr_service.auth.principal import Principal
-from cr_service.auth.workos_api import WORKOS_API_BASE_URL, JSONObject, WorkOSClient
+from cr_service.auth.workos_api import WORKOS_API_BASE_URL, JSONObject, WorkOSClient, check_api_key
 
 API_KEY_PREFIX = "sk_"
 
@@ -74,7 +74,7 @@ class ApiKeyVerifier:
         transport: httpx.AsyncBaseTransport | None = None,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
-        self._workos_api_key = workos_api_key
+        self._workos_api_key = check_api_key(workos_api_key)
         self._require_email = require_email
         self._ttl = ttl
         self._max_entries = max_entries

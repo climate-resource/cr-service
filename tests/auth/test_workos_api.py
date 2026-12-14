@@ -1,5 +1,4 @@
 import json
-import traceback
 
 import httpx
 import pytest
@@ -94,11 +93,10 @@ async def test_from_settings():
     await client.aclose()
 
 
-@pytest.mark.parametrize("call", ["get_user", "validate_api_key"])
-async def test_a_refused_header_never_quotes_the_api_key(call):
-    client = WorkOSClient("sk_test_leak\n", transport=httpx.AsyncHTTPTransport())
-    async with client:
-        with pytest.raises(httpx.LocalProtocolError) as caught:
-            await getattr(client, call)("value")
-    rendered = "".join(traceback.format_exception(caught.value))
-    assert "sk_test_leak" not in rendered
+@pytest.mark.parametrize(
+    "api_key", ["sk_test_leak\n", " sk_test_leak", "sk_test\x00leak", "sk_tést_leak", ""]
+)
+def test_a_key_that_cannot_be_a_header_is_refused_without_quoting_it(api_key):
+    with pytest.raises(AuthConfigurationError) as caught:
+        WorkOSClient(api_key)
+    assert "leak" not in str(caught.value)
