@@ -15,10 +15,12 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 # Sentry collects user details, cookies and request bodies unless told not to.
+# Frame variables are sent unfiltered, so a credential held in any local would reach Sentry.
 _DATA_COLLECTION: "DataCollectionUserOptions" = {
     "user_info": False,
     "cookies": {"mode": "off"},
     "http_bodies": [],
+    "stack_frame_variables": False,
 }
 
 
@@ -26,8 +28,8 @@ def init_sentry(settings: ServiceSettings, service: ServiceInfo, **options: Any)
     """Initialise Sentry when ``SENTRY_DSN`` is set, returning whether it was.
 
     ``options`` are passed to ``sentry_sdk.init``, for hooks such as ``before_send``.
-    User details, cookies and request bodies stay off, so the only user detail Sentry sees
-    is the id the auth hooks attach.
+    User details, cookies, request bodies and stack frame variables stay off,
+    so the only user detail Sentry sees is the id the auth hooks attach.
     A ``data_collection`` option overrides these key by key.
     """
     if not settings.sentry_dsn:

@@ -5,7 +5,14 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from cr_service.auth import AuthConfig, AuthenticationError, AuthUnavailableError, CurrentPrincipal, Principal
+from cr_service.auth import (
+    AuthConfig,
+    AuthConfigurationError,
+    AuthenticationError,
+    AuthUnavailableError,
+    CurrentPrincipal,
+    Principal,
+)
 from cr_service.auth.api_keys import ApiKeyVerifier
 from cr_service.auth.authenticator import build_authenticator, clear_auth_caches
 from cr_service.auth.dependencies import install_auth
@@ -245,3 +252,8 @@ def test_api_keys_refused_unless_accepted(settings, tokens):
 
 def test_principal_default_credential():
     assert Principal(kind="user", id="user_1").credential == "access_token"
+
+
+def test_a_key_that_cannot_be_a_header_is_refused_at_construction():
+    with pytest.raises(AuthConfigurationError):
+        ApiKeyVerifier("sk_management\n")

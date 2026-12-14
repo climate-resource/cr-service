@@ -14,6 +14,20 @@ WORKOS_API_BASE_URL = "https://api.workos.com"
 JSONObject = dict[str, typing.Any]
 
 
+def check_api_key(api_key: str) -> str:
+    """Return ``api_key``, raising :class:`AuthConfigurationError` if it cannot be sent in a header.
+
+    httpx and its loggers quote a header value they refuse, so a bad key is refused here instead.
+    """
+    if (
+        not api_key
+        or not api_key.isascii()
+        or any(not char.isprintable() or char.isspace() for char in api_key)
+    ):
+        raise AuthConfigurationError("The WorkOS API key is empty or holds whitespace or control characters")
+    return api_key
+
+
 class WorkOSClient:
     """Looks up users, organisations and API keys, authenticated with the management API key.
 
@@ -32,7 +46,7 @@ class WorkOSClient:
             base_url=base_url,
             timeout=timeout,
             transport=transport,
-            headers={"Authorization": f"Bearer {api_key}"},
+            headers={"Authorization": f"Bearer {check_api_key(api_key)}"},
         )
 
     @classmethod

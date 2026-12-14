@@ -125,6 +125,12 @@ class ServiceSettings(pydantic_settings.BaseSettings):
             return tuple(item.strip() for item in stripped.split(",") if item.strip())
         return value
 
+    @pydantic.field_validator("workos_api_key", mode="before")
+    @classmethod
+    def _strip_secret(cls, value: typing.Any) -> typing.Any:
+        """Drop surrounding whitespace, such as the newline a piped secret store write keeps."""
+        return value.strip() if isinstance(value, str) else value
+
     @pydantic.model_validator(mode="after")
     def _fail_closed(self) -> typing.Self:
         if self.auth_provider in {"local", "fake"} and self.environment != "local":

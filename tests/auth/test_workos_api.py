@@ -91,3 +91,12 @@ async def test_from_settings():
         WorkOSClient.from_settings(make_settings())
     client = WorkOSClient.from_settings(make_settings(workos_api_key="sk_test"))
     await client.aclose()
+
+
+@pytest.mark.parametrize(
+    "api_key", ["sk_test_leak\n", " sk_test_leak", "sk_test\x00leak", "sk_tést_leak", ""]
+)
+def test_a_key_that_cannot_be_a_header_is_refused_without_quoting_it(api_key):
+    with pytest.raises(AuthConfigurationError) as caught:
+        WorkOSClient(api_key)
+    assert "leak" not in str(caught.value)
