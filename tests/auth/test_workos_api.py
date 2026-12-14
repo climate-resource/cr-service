@@ -1,4 +1,5 @@
 import json
+import traceback
 
 import httpx
 import pytest
@@ -91,3 +92,13 @@ async def test_from_settings():
         WorkOSClient.from_settings(make_settings())
     client = WorkOSClient.from_settings(make_settings(workos_api_key="sk_test"))
     await client.aclose()
+
+
+@pytest.mark.parametrize("call", ["get_user", "validate_api_key"])
+async def test_a_refused_header_never_quotes_the_api_key(call):
+    client = WorkOSClient("sk_test_leak\n", transport=httpx.AsyncHTTPTransport())
+    async with client:
+        with pytest.raises(httpx.LocalProtocolError) as caught:
+            await getattr(client, call)("value")
+    rendered = "".join(traceback.format_exception(caught.value))
+    assert "sk_test_leak" not in rendered

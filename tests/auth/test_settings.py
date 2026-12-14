@@ -100,3 +100,9 @@ def test_public_auth_config():
 def test_settings_hash_by_identity():
     settings = make_settings()
     assert hash(settings) == id(settings)
+
+
+def test_workos_api_key_drops_surrounding_whitespace():
+    settings = make_settings(workos_api_key="sk_test_key\n")
+    assert settings.workos_api_key is not None
+    assert settings.workos_api_key.get_secret_value() == "sk_test_key"

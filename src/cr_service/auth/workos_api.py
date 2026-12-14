@@ -59,14 +59,21 @@ class WorkOSClient:
         """Close the connection pool."""
         await self._client.aclose()
 
+    async def _send(self, method: str, path: str, **kwargs: typing.Any) -> httpx.Response:
+        try:
+            return await self._client.request(method, path, **kwargs)
+        except httpx.LocalProtocolError:
+            # httpx quotes a rejected header value, and the Authorization header holds the API key.
+            raise httpx.LocalProtocolError("WorkOS request refused before it was sent") from None
+
     async def _get(self, path: str, params: dict[str, str] | None = None) -> JSONObject:
-        response = await self._client.get(path, params=params)
+        response = await self._send("GET", path, params=params)
         response.raise_for_status()
         return typing.cast(JSONObject, response.json())
 
     async def validate_api_key(self, value: str) -> JSONObject | None:
         """Return the API key ``value`` belongs to, or ``None`` when it is unknown, expired or revoked."""
-        response = await self._client.post("/api_keys/validations", json={"value": value})
+        response = await self._send("POST", "/api_keys/validations", json={"value": value})
         # A value WorkOS cannot parse is a bad key, not an outage.
         if response.status_code in {400, 422}:
             return None
