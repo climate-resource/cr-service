@@ -65,6 +65,7 @@ class _CachedKey:
     """When WorkOS last accepted the key."""
     attempted_at: float
     """When a check last started or succeeded, which spaces out retries while WorkOS is down."""
+    recheck: asyncio.Task[None] | None = None
 
 
 class ApiKeyVerifier:
@@ -119,8 +120,6 @@ class ApiKeyVerifier:
         self._clock = clock
         # Keyed by the SHA-256 of the key, so no key is held in memory.
         self._cache: dict[str, _CachedKey] = {}
-        # The event loop keeps only weak references to its tasks.
-        self._rechecks: set[asyncio.Task[None]] = set()
 
     @staticmethod
     def recognises(token: str) -> bool:
@@ -139,11 +138,9 @@ class ApiKeyVerifier:
         ):
             # Back in at the end, so the longest idle key is evicted first.
             self._cache[digest] = cached
-            if now - cached.attempted_at >= self._ttl:
+            if now - cached.attempted_at >= self._ttl and (cached.recheck is None or cached.recheck.done()):
                 cached.attempted_at = now
-                task = asyncio.create_task(self._recheck(token, digest, cached))
-                self._rechecks.add(task)
-                task.add_done_callback(self._rechecks.discard)
+                cached.recheck = asyncio.create_task(self._recheck(token, digest, cached))
             return cached.principal
 
         try:
@@ -165,10 +162,14 @@ class ApiKeyVerifier:
                 logger.warning("API key recheck failed, serving the cached key")
                 return
             # The next request asks WorkOS itself and reports the refusal or error.
-            self._cache.pop(digest, None)
-            return
-        cached.principal = principal
-        cached.checked_at = cached.attempted_at = self._clock()
+            if self._cache.get(digest) is cached:
+                del self._cache[digest]
+        else:
+            cached.principal = principal
+            cached.checked_at = cached.attempted_at = self._clock()
+        finally:
+            # A finished task keeps the context of its request, and so the key, in memory.
+            cached.recheck = None
 
     async def _validate(self, token: str) -> Principal:
         async with WorkOSClient(
