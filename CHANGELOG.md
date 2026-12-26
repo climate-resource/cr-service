@@ -21,6 +21,21 @@ from the examples given in that link.
 
 <!-- towncrier release notes start -->
 
+## cr-service v0.9.0 (2026-12-26)
+
+### Features
+
+- An accepted API key is rechecked in the background and served for up to an hour, so requests no longer wait for WorkOS every minute.
+  A key revoked while idle works until the recheck started by its next request finishes, and a cached key keeps working for up to an hour of a WorkOS outage.
+  `WORKOS_API_KEY_FEATURE_FLAGS=false` skips the feature flag lookup in a service that reads none. ([#52](https://github.com/climate-resource/cr-service/pull/52))
+
+### Bug Fixes
+
+- Sentry no longer collects stack frame variables.
+  `WorkOSClient` and the API key verifier refuse a WorkOS API key that cannot be sent as a header, so httpx never quotes it in an error or debug log.
+  `WORKOS_API_KEY` drops surrounding whitespace. ([#49](https://github.com/climate-resource/cr-service/pull/49))
+
+
 ## cr-service v0.8.0 (2026-12-08)
 
 ### Breaking Changes
