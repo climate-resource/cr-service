@@ -79,6 +79,16 @@ def test_accepting_api_keys_needs_the_management_key():
     assert make_settings(workos_accept_api_keys=True, workos_api_key="sk_test").workos_accept_api_keys
 
 
+def test_a_required_feature_flag_needs_the_api_key_lookup():
+    accepts_keys = {"workos_accept_api_keys": True, "workos_api_key": "sk_test"}
+    with pytest.raises(pydantic.ValidationError, match="WORKOS_API_KEY_FEATURE_FLAGS"):
+        make_settings(
+            **accepts_keys, workos_required_feature_flag="app:things", workos_api_key_feature_flags=False
+        )
+    assert make_settings(**accepts_keys, workos_required_feature_flag="app:things")
+    assert make_settings(**accepts_keys, workos_api_key_feature_flags=False)
+
+
 def test_api_key_is_secret(monkeypatch):
     monkeypatch.setenv("WORKOS_API_KEY", "sk_test_123")
     settings = make_settings()

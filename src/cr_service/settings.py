@@ -104,6 +104,12 @@ class ServiceSettings(pydantic_settings.BaseSettings):
     Each key is validated with the WorkOS API, so this needs ``WORKOS_API_KEY``.
     """
 
+    workos_api_key_feature_flags: bool = True
+    """Look up the feature flags of an API key's organisation.
+
+    Turn it off in a service that reads no feature flags, to save a WorkOS request per check.
+    """
+
     model_config = pydantic_settings.SettingsConfigDict(env_file=".env", extra="ignore", frozen=True)
 
     @pydantic.field_validator(
@@ -145,6 +151,12 @@ class ServiceSettings(pydantic_settings.BaseSettings):
                 raise ValueError("Production must verify tokens from the production WorkOS environment")
         if self.workos_accept_api_keys and self.workos_api_key is None:
             raise ValueError("WORKOS_ACCEPT_API_KEYS=true needs WORKOS_API_KEY")
+        if (
+            self.workos_accept_api_keys
+            and self.workos_required_feature_flag
+            and not self.workos_api_key_feature_flags
+        ):
+            raise ValueError("WORKOS_REQUIRED_FEATURE_FLAG needs WORKOS_API_KEY_FEATURE_FLAGS=true")
         if empty := [client for client, orgs in self.workos_machine_client_organizations.items() if not orgs]:
             raise ValueError(
                 f"WORKOS_MACHINE_CLIENT_ORGANIZATIONS gives no organisations for {', '.join(empty)}"

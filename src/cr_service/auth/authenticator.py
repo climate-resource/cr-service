@@ -15,7 +15,7 @@ from cr_service.settings import ServiceSettings
 # Shared by every authenticator built in the process, because an app may be built more than once.
 _jwks_caches: dict[str, JWKSCache] = {}
 # Keyed by a fingerprint of the management key, so the key itself is only held by its verifier.
-_api_key_verifiers: dict[tuple[str, bool], ApiKeyVerifier] = {}
+_api_key_verifiers: dict[tuple[str, bool, bool], ApiKeyVerifier] = {}
 
 
 def _jwks_cache(url: str) -> JWKSCache:
@@ -25,11 +25,13 @@ def _jwks_cache(url: str) -> JWKSCache:
     return cache
 
 
-def _api_key_verifier(workos_api_key: str, *, require_email: bool) -> ApiKeyVerifier:
-    slot = (hashlib.sha256(workos_api_key.encode()).hexdigest(), require_email)
+def _api_key_verifier(workos_api_key: str, *, require_email: bool, feature_flags: bool) -> ApiKeyVerifier:
+    slot = (hashlib.sha256(workos_api_key.encode()).hexdigest(), require_email, feature_flags)
     verifier = _api_key_verifiers.get(slot)
     if verifier is None:
-        verifier = _api_key_verifiers[slot] = ApiKeyVerifier(workos_api_key, require_email=require_email)
+        verifier = _api_key_verifiers[slot] = ApiKeyVerifier(
+            workos_api_key, require_email=require_email, feature_flags=feature_flags
+        )
     return verifier
 
 
@@ -180,7 +182,9 @@ def build_authenticator(
         if settings.workos_api_key is None:
             raise AuthConfigurationError("WORKOS_API_KEY must be set when WORKOS_ACCEPT_API_KEYS=true")
         api_keys = _api_key_verifier(
-            settings.workos_api_key.get_secret_value(), require_email=settings.workos_require_email
+            settings.workos_api_key.get_secret_value(),
+            require_email=settings.workos_require_email,
+            feature_flags=settings.workos_api_key_feature_flags,
         )
     return WorkOSAuthenticator(
         verifier,

@@ -109,6 +109,7 @@ Field names map straight to variable names.
 | `WORKOS_MACHINE_CLIENT_ORGANIZATIONS` | `{}` | JSON mapping machine client ids to the organisations each may act for. |
 | `WORKOS_REQUIRE_EMAIL` | `false` | Refuse user tokens without an `email` claim. |
 | `WORKOS_ACCEPT_API_KEYS` | `false` | Accept WorkOS API keys as bearer tokens. Needs `WORKOS_API_KEY`. |
+| `WORKOS_API_KEY_FEATURE_FLAGS` | `true` | Look up the feature flags of an API key's organisation. Turn it off in a service that reads none. |
 | `WORKOS_ENVIRONMENT` | from `ENVIRONMENT` | `production` or `staging`, to override the mapping below. |
 | `WORKOS_API_KEY` | unset | Secret. Only needed for `WorkOSClient` and `WORKOS_ACCEPT_API_KEYS`. |
 
@@ -189,10 +190,21 @@ Each key is validated with the WorkOS API, so this needs `WORKOS_API_KEY`.
 - `WORKOS_ALLOWED_ORGANIZATION_IDS` and `WORKOS_REQUIRED_FEATURE_FLAG` apply as they do to tokens.
 - `token_id` is the key id.
 
-An accepted key is cached for a minute, so a revoked key stops working within a minute.
+An accepted key is cached for up to an hour, and checked again in the background once a minute has passed.
+Only a key's first request to a process, or its first after an hour, waits for WorkOS.
+
+- A revoked key in regular use stops working about a minute later.
+- A revoked key that has been idle gets its next requests through, until the recheck they start has finished.
+- While WorkOS is down or rate limiting, a cached key works for up to an hour after its last successful check.
+- A key past its expiry is refused at once.
+
 A refused key is never cached, so every unknown `sk_` bearer costs a WorkOS call.
 Put a rate limit in front of a service that accepts keys.
-When WorkOS cannot be reached the request gets a 503 rather than a 401.
+When WorkOS cannot be reached a key that is not cached gets a 503 rather than a 401.
+
+Each check also looks up the organisation's feature flags.
+`WORKOS_API_KEY_FEATURE_FLAGS=false` skips that request, and the principal then has no feature flags.
+A service that sets `WORKOS_REQUIRED_FEATURE_FLAG` or uses `require_feature_flag` needs it on.
 
 ### Bookshelf tokens
 
