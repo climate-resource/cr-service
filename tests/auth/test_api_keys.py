@@ -1,5 +1,7 @@
+import asyncio
 import json
 import typing
+from collections.abc import Callable
 
 import httpx
 import pytest
@@ -46,10 +48,13 @@ class FakeWorkOS:
         self.keys = {"sk_user": USER_KEY, "sk_org": ORG_KEY} if keys is None else keys
         self.user = user
         self.flags = [{"slug": "app:things"}]
+        self.failure: Callable[[httpx.Request], httpx.Response] | None = None
         self.requests: list[httpx.Request] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
+        if self.failure is not None:
+            return self.failure(request)
         path = request.url.path
         if path == "/api_keys/validations":
             return httpx.Response(200, json={"api_key": self.keys.get(json.loads(request.content)["value"])})
@@ -112,19 +117,135 @@ async def test_unknown_key_is_refused_and_not_cached():
     assert workos.validations == 2
 
 
-async def test_accepted_key_is_cached_until_the_ttl():
+async def finish_rechecks(keys: ApiKeyVerifier) -> None:
+    await asyncio.gather(*keys._rechecks)
+
+
+async def test_revoked_key_is_refused_once_the_recheck_finishes():
     workos = FakeWorkOS()
     clock = Clock()
     keys = verifier(workos, ttl=60.0, clock=clock)
     await keys.verify("sk_org")
     clock.now = 59.0
     await keys.verify("sk_org")
+    await finish_rechecks(keys)
     assert workos.validations == 1
 
     workos.keys = {}
-    clock.now = 61.0
+    clock.now = 60.0
+    assert (await keys.verify("sk_org")).id == "api_key_org"
+    await finish_rechecks(keys)
     with pytest.raises(AuthenticationError):
         await keys.verify("sk_org")
+
+
+async def test_requests_do_not_wait_for_the_one_recheck():
+    workos = FakeWorkOS()
+    clock = Clock()
+    answer = asyncio.Event()
+    answer.set()
+
+    async def slow_workos(request: httpx.Request) -> httpx.Response:
+        await answer.wait()
+        return workos(request)
+
+    keys = ApiKeyVerifier("sk_management", transport=httpx.MockTransport(slow_workos), clock=clock)
+    await keys.verify("sk_org")
+
+    answer.clear()
+    workos.keys = {"sk_org": {**ORG_KEY, "permissions": ["things:admin"]}}
+    clock.now = 60.0
+    for _ in range(3):
+        principal = await keys.verify("sk_org")
+        assert principal.permissions == {"things:read"}
+        # Lets the recheck start, and block on WorkOS.
+        await asyncio.sleep(0)
+    assert keys._rechecks
+
+    answer.set()
+    await finish_rechecks(keys)
+    assert workos.validations == 2
+    assert (await keys.verify("sk_org")).permissions == {"things:admin"}
+
+
+async def test_key_idle_past_the_max_age_waits_for_workos():
+    workos = FakeWorkOS()
+    clock = Clock()
+    keys = verifier(workos, max_age=3600.0, clock=clock)
+    await keys.verify("sk_org")
+    workos.keys = {}
+    clock.now = 3600.0
+    with pytest.raises(AuthenticationError):
+        await keys.verify("sk_org")
+
+
+def refused_connection(request: httpx.Request) -> httpx.Response:
+    raise httpx.ConnectError("refused", request=request)
+
+
+@pytest.mark.parametrize(
+    "outage", [lambda _: httpx.Response(500), lambda _: httpx.Response(429), refused_connection]
+)
+async def test_accepted_key_outlives_an_outage_until_the_max_age(outage):
+    workos = FakeWorkOS()
+    clock = Clock()
+    keys = verifier(workos, ttl=60.0, max_age=3600.0, clock=clock)
+    await keys.verify("sk_org")
+    workos.failure = outage
+    for now in (60.0, 61.0, 119.0, 120.0, 3599.0):
+        clock.now = now
+        assert (await keys.verify("sk_org")).id == "api_key_org"
+        await finish_rechecks(keys)
+    # Once when accepted, then at 60, 120 and 3599 seconds, so at most one retry per ttl.
+    assert workos.validations == 4
+
+    clock.now = 3600.0
+    with pytest.raises(AuthUnavailableError):
+        await keys.verify("sk_org")
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        httpx.Response(401),
+        httpx.Response(200, text="not json"),
+        httpx.Response(200, json=["not an object"]),
+        httpx.Response(200, json={"api_key": {**ORG_KEY, "owner": None}}),
+    ],
+)
+async def test_recheck_that_is_not_an_outage_drops_the_key(answer):
+    workos = FakeWorkOS()
+    clock = Clock()
+    keys = verifier(workos, ttl=60.0, clock=clock)
+    await keys.verify("sk_org")
+    workos.failure = lambda _: answer
+    clock.now = 60.0
+    await keys.verify("sk_org")
+    await finish_rechecks(keys)
+
+    workos.keys, workos.failure = {}, None
+    with pytest.raises(AuthenticationError):
+        await keys.verify("sk_org")
+
+
+async def test_cached_key_is_refused_once_it_expires():
+    workos = FakeWorkOS()
+    keys = verifier(workos)
+    principal = await keys.verify("sk_org")
+    # Stands in for the expiry passing while the key is cached.
+    expired = {"expires_at": "2020-01-01T00:00:00.000Z"}
+    principal.claims.update(expired)
+    workos.keys = {"sk_org": {**ORG_KEY, **expired}}
+    with pytest.raises(AuthenticationError, match="expired"):
+        await keys.verify("sk_org")
+
+
+@pytest.mark.parametrize("token", ["sk_user", "sk_org"])
+async def test_feature_flags_can_be_left_out(token):
+    workos = FakeWorkOS()
+    principal = await verifier(workos, feature_flags=False).verify(token)
+    assert principal.feature_flags == frozenset()
+    assert not [request for request in workos.requests if request.url.path.endswith("/feature-flags")]
 
 
 async def test_cache_is_bounded():
@@ -133,6 +254,16 @@ async def test_cache_is_bounded():
     await keys.verify("sk_user")
     await keys.verify("sk_org")
     await keys.verify("sk_user")
+    assert workos.validations == 3
+
+
+async def test_the_longest_idle_key_is_evicted_first():
+    workos = FakeWorkOS({"sk_busy": ORG_KEY, "sk_idle": ORG_KEY, "sk_new": ORG_KEY})
+    keys = verifier(workos, max_entries=2)
+    for token in ("sk_busy", "sk_idle", "sk_busy", "sk_new"):
+        await keys.verify(token)
+    assert workos.validations == 3
+    await keys.verify("sk_busy")
     assert workos.validations == 3
 
 
@@ -191,6 +322,12 @@ def test_api_key_verifier_is_shared_per_key():
     assert build_authenticator(settings)._api_keys is first
     rotated = build_authenticator(make_settings(workos_accept_api_keys=True, workos_api_key="sk_two"))
     assert rotated._api_keys is not first
+    unflagged = build_authenticator(
+        make_settings(
+            workos_accept_api_keys=True, workos_api_key="sk_one", workos_api_key_feature_flags=False
+        )
+    )
+    assert unflagged._api_keys is not first
     clear_auth_caches()
     assert build_authenticator(settings)._api_keys is not first
 

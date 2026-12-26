@@ -35,7 +35,8 @@ and reads identity, organisation, permissions and feature flags from the verifie
 
 No WorkOS API call sits on the request path for a token.
 The exception is `WORKOS_ACCEPT_API_KEYS=true`:
-each API key is validated with the WorkOS API and cached for a minute.
+each API key is validated with the WorkOS API on its first request,
+then cached for up to an hour and checked again in the background.
 
 ## Settings
 
