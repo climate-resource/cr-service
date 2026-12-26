@@ -65,7 +65,6 @@ class _CachedKey:
     """When WorkOS last accepted the key."""
     attempted_at: float
     """When a check last started or succeeded, which spaces out retries while WorkOS is down."""
-    recheck: asyncio.Task[None] | None = None
 
 
 class ApiKeyVerifier:
@@ -120,6 +119,8 @@ class ApiKeyVerifier:
         self._clock = clock
         # Keyed by the SHA-256 of the key, so no key is held in memory.
         self._cache: dict[str, _CachedKey] = {}
+        # Only unfinished tasks, because a task keeps the context of its request, and so the key, in memory.
+        self._rechecks: dict[str, asyncio.Task[None]] = {}
 
     @staticmethod
     def recognises(token: str) -> bool:
@@ -138,9 +139,11 @@ class ApiKeyVerifier:
         ):
             # Back in at the end, so the longest idle key is evicted first.
             self._cache[digest] = cached
-            if now - cached.attempted_at >= self._ttl and (cached.recheck is None or cached.recheck.done()):
+            if now - cached.attempted_at >= self._ttl and digest not in self._rechecks:
                 cached.attempted_at = now
-                cached.recheck = asyncio.create_task(self._recheck(token, digest, cached))
+                task = asyncio.create_task(self._recheck(token, digest, cached))
+                self._rechecks[digest] = task
+                task.add_done_callback(lambda _: self._rechecks.pop(digest))
             return cached.principal
 
         try:
@@ -164,12 +167,9 @@ class ApiKeyVerifier:
             # The next request asks WorkOS itself and reports the refusal or error.
             if self._cache.get(digest) is cached:
                 del self._cache[digest]
-        else:
-            cached.principal = principal
-            cached.checked_at = cached.attempted_at = self._clock()
-        finally:
-            # A finished task keeps the context of its request, and so the key, in memory.
-            cached.recheck = None
+            return
+        cached.principal = principal
+        cached.checked_at = cached.attempted_at = self._clock()
 
     async def _validate(self, token: str) -> Principal:
         async with WorkOSClient(

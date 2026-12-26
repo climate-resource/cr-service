@@ -120,12 +120,8 @@ async def test_unknown_key_is_refused_and_not_cached():
     assert workos.validations == 2
 
 
-def rechecks(keys: ApiKeyVerifier) -> list[asyncio.Task[None]]:
-    return [cached.recheck for cached in keys._cache.values() if cached.recheck is not None]
-
-
 async def finish_rechecks(keys: ApiKeyVerifier) -> None:
-    await asyncio.gather(*rechecks(keys))
+    await asyncio.gather(*keys._rechecks.values())
 
 
 async def test_revoked_key_is_refused_once_the_recheck_finishes():
@@ -163,12 +159,12 @@ async def test_requests_do_not_wait_for_the_one_recheck():
 
     workos.hold.set()
     await finish_rechecks(keys)
-    assert not rechecks(keys)
+    assert not keys._rechecks
     assert workos.validations == 2
     assert (await keys.verify("sk_org")).permissions == {"things:admin"}
 
 
-async def test_late_recheck_leaves_a_newer_entry_alone():
+async def test_late_recheck_outlives_its_entry():
     workos = FakeWorkOS()
     clock = Clock()
     keys = verifier(workos, ttl=60.0, max_age=3600.0, clock=clock)
@@ -177,14 +173,19 @@ async def test_late_recheck_leaves_a_newer_entry_alone():
     clock.now = 60.0
     await keys.verify("sk_org")
     await asyncio.sleep(0)
-    [late] = rechecks(keys)
 
+    # The entry is replaced, and the new one falls due, while the first recheck still waits.
     workos.hold = None
-    clock.now = 3600.0
-    await keys.verify("sk_org")
+    for now in (3600.0, 3660.0):
+        clock.now = now
+        await keys.verify("sk_org")
+        await asyncio.sleep(0)
+    assert workos.validations == 2
+
     workos.failure = lambda _: httpx.Response(401)
     hold.set()
-    await late
+    await finish_rechecks(keys)
+    assert workos.validations == 3
     assert (await keys.verify("sk_org")).id == "api_key_org"
 
 
