@@ -12,6 +12,7 @@ import fastapi
 import sentry_sdk
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
+from starlette.datastructures import URL
 from starlette.responses import Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -50,6 +51,7 @@ class WideEventMiddleware:
     """Emit one wide event per HTTP request and stamp correlation and auth status headers.
 
     Paths under ``redact_paths``, such as OAuth callbacks, are logged without their query or referer.
+    The request span's query is masked the same way.
 
     Each request runs inside a fresh log scope holding its ``request_id``,
     so every record logged while it runs carries the id,
@@ -63,6 +65,13 @@ class WideEventMiddleware:
     def _hides_url_details(self, path: str) -> bool:
         return any(path == prefix or path.startswith(f"{prefix}/") for prefix in self._redact_paths)
 
+    def _mask_span_query(self, url: URL) -> None:
+        # FastAPI has already put the raw query on the span, and an attribute can only be overwritten.
+        if url.query:
+            hidden = self._hides_url_details(url.path)
+            query = redact.REDACTED if hidden else redact.redact_query_string(url.query)
+            set_span_attributes(**{"url.query": query})
+
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         """ASGI entry-point: wraps the downstream app to time and log the request."""
         if scope["type"] != "http":
@@ -74,6 +83,7 @@ class WideEventMiddleware:
         request.state.request_id = request_id
         sentry_sdk.set_tag("request_id", request_id)
         set_span_attributes(request_id=request_id)
+        self._mask_span_query(request.url)
 
         with context.log_scope(request_id=request_id):
             await self._run(request, request_id, scope, receive, send)

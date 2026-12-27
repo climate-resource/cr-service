@@ -34,7 +34,7 @@ def setup(  # noqa: PLR0913
     Call it after adding the service's own middleware, such as CORS,
     so the wide event and the trace wrap them.
     Pass ``auth=None`` for a service with no authenticated routes.
-    ``redact_paths`` are logged without their query or referer, for routes such as OAuth callbacks.
+    ``redact_paths`` are logged and traced without their query or referer, for routes such as OAuth callbacks.
     """
     configure_logging(service, settings)
     init_sentry(settings, service, **(sentry_options or {}))

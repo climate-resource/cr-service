@@ -350,9 +350,11 @@ Any field whose name ends in a credential word is logged as `[redacted]`, howeve
 So `access_token`, `db_password`, `apiKey` and `private_key` are masked,
 while `max_tokens` and `password_policy` are not.
 Names listed in `LOG_REDACT_KEYS` are masked too, once `configure_logging` or `setup` has run.
-The wide event's `query` and `referer` get the same treatment, and a bare `code` parameter counts too.
+The wide event's `query` and `referer` get the same treatment, and so does the request span's `url.query`.
+There a bare `code` or `sig` parameter counts too.
 
-Routes that carry secrets in the URL, such as OAuth callbacks, can drop the query and referer entirely:
+Routes that carry secrets in the URL, such as OAuth callbacks, can drop the query and referer entirely.
+Their spans show `url.query` as `[redacted]`:
 
 ```python
 cr_service.setup(app, service=SERVICE, settings=settings, redact_paths=["/api/account"])
