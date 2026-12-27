@@ -360,6 +360,11 @@ Their spans show `url.query` as `[redacted]`:
 cr_service.setup(app, service=SERVICE, settings=settings, redact_paths=["/api/account"])
 ```
 
+Sentry gets no query strings or referers from any route, nor the query strings of outbound requests.
+An event's `request_id` tag leads to the log line, which has the masked query and referer.
+A service that needs them in Sentry can override `data_collection` in `sentry_options`.
+An exception message that quotes a URL is not masked, in Sentry or in the logs.
+
 `cr_service.redact.redact_fields(...)` masks a mapping the same way, for anything logged another way.
 
 `configure_logging(SERVICE)` at import reads `LOG_LEVEL`, `LOG_FORMAT` and `ENVIRONMENT` through `ServiceSettings`.

@@ -124,6 +124,8 @@ def test_sentry(monkeypatch):
         "user_info": False,
         "cookies": {"mode": "off"},
         "http_bodies": [],
+        "http_headers": {"request": {"mode": "denylist", "terms": ["referer"]}},
+        "url_query_params": {"mode": "off"},
         "stack_frame_variables": False,
     }
     assert calls[-1]["before_send"] is None
