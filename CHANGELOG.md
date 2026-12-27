@@ -21,6 +21,15 @@ from the examples given in that link.
 
 <!-- towncrier release notes start -->
 
+## cr-service v0.9.1 (2026-12-27)
+
+### Bug Fixes
+
+- Traces mask the request's query string the same way as the logs, so credentials in a query and everything under `redact_paths` no longer reach the trace backend.
+  A `sig` query parameter is masked in logs and traces. ([#53](https://github.com/climate-resource/cr-service/pull/53))
+- Sentry no longer collects query strings or the `referer` header, so credentials in a URL and everything under `redact_paths` stay out of it. ([#54](https://github.com/climate-resource/cr-service/pull/54))
+
+
 ## cr-service v0.9.0 (2026-12-26)
 
 ### Features
