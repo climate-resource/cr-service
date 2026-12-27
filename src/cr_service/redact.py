@@ -1,4 +1,4 @@
-"""Masking secrets before they reach the logs.
+"""Masking secrets before they reach the logs and traces.
 
 A field or query parameter is secret when its name ends in a credential word,
 such as ``access_token``, ``db_password`` or ``apiKey``,
@@ -30,8 +30,8 @@ _SECRET_WORDS = frozenset(
 )
 _SECRET_KEY_QUALIFIERS = frozenset({"access", "api", "private", "secret", "signing"})
 
-# OAuth authorisation codes travel in the query string, where a bare "code" is almost always one.
-_SECRET_QUERY_NAMES = frozenset({"code"})
+# In a query string a bare "code" is almost always an OAuth code, and "sig" an Azure signature.
+_SECRET_QUERY_NAMES = frozenset({"code", "sig"})
 
 _CAMEL_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
 
@@ -92,10 +92,15 @@ def redact_query(params: Iterable[tuple[str, str]]) -> dict[str, str]:
     return dict(_redact_pairs(params))
 
 
+def redact_query_string(query: str) -> str:
+    """Return an encoded query string with the secret parameters masked."""
+    pairs = _redact_pairs(urllib.parse.parse_qsl(query, keep_blank_values=True))
+    return urllib.parse.urlencode(pairs, safe="[]")
+
+
 def redact_url(url: str | None) -> str | None:
     """Return ``url`` with the secret query parameters masked."""
     if not url or "?" not in url:
         return url
     parsed = urllib.parse.urlsplit(url)
-    pairs = _redact_pairs(urllib.parse.parse_qsl(parsed.query, keep_blank_values=True))
-    return parsed._replace(query=urllib.parse.urlencode(pairs, safe="[]")).geturl()
+    return parsed._replace(query=redact_query_string(parsed.query)).geturl()

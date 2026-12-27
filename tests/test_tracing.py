@@ -72,6 +72,24 @@ def test_native_request_spans_skip_probes(spans, access_records):
     assert event.trace_id == trace.format_trace_id(request.context.trace_id)
 
 
+@pytest.mark.parametrize(
+    ("url", "traced"),
+    [
+        ("/edr/position?coords=POINT(1 2)&token=t", "[redacted]"),
+        (
+            "/items?code=c&sig=s&access_token=t&x=1&x=2",
+            "code=[redacted]&sig=[redacted]&access_token=[redacted]&x=1&x=2",
+        ),
+        ("/items", None),
+    ],
+)
+def test_request_span_query_is_masked(spans, url, traced):
+    TestClient(build_app(make_settings(), auth=None, redact_paths=["/edr"])).get(url)
+
+    (request,) = [span for span in spans.get_finished_spans() if span.parent is None]
+    assert request.attributes.get("url.query") == traced
+
+
 @pytest.mark.parametrize("probe", ["/livez", "/readyz", "/metrics"])
 def test_probes_stay_untraced_under_a_sampled_parent(spans, probe):
     upstream_trace_id = "0af7651916cd43dd8448eb211c80319c"
